@@ -1,23 +1,13 @@
 import os
 import unittest
-from unittest.mock import patch
 
 import pandas as pd
-from slack_bolt import App as SlackBoltApp
 
 os.environ.setdefault("SLACK_BOT_TOKEN", "xoxb-test-token")
 os.environ.setdefault("SLACK_SIGNING_SECRET", "test-signing-secret")
 os.environ["DATABASE_URL"] = ""
 
-
-class TestSlackBoltApp(SlackBoltApp):
-    def __init__(self, *args, **kwargs):
-        kwargs["token_verification_enabled"] = False
-        super().__init__(*args, **kwargs)
-
-
-with patch("slack_bolt.App", TestSlackBoltApp):
-    import app as dealer_app
+import app as dealer_app
 
 
 class FindClosestTests(unittest.TestCase):
