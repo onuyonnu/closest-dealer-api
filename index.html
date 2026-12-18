@@ -171,6 +171,38 @@
       }
     }
 
+    async function fetchWithBackendRetry(url, options, attempts = 3) {
+      let lastResponse = null;
+      let lastError = null;
+
+      for (let attempt = 1; attempt <= attempts; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+        try {
+          const response = await fetch(url, {
+            ...options,
+            signal: controller.signal,
+          });
+          lastResponse = response;
+
+          if (response.ok || ![502, 503, 504].includes(response.status) || attempt === attempts) {
+            return response;
+          }
+        } catch (err) {
+          lastError = err;
+          if (attempt === attempts) break;
+        } finally {
+          clearTimeout(timeoutId);
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
+      }
+
+      if (lastResponse) return lastResponse;
+      throw lastError || new Error('Backend request failed');
+    }
+
     async function findClosest() {
       clearDebug();
       uiError.textContent = '';
@@ -187,7 +219,7 @@
       showLoading();
 
       try {
-        const res = await fetch(url, {
+        const res = await fetchWithBackendRetry(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ address: addr }),
@@ -198,7 +230,13 @@
         try { payload = text ? JSON.parse(text) : null; } catch (e) { payload = null; }
 
         let results = [];
-        if (Array.isArray(payload)) {
+        if (!res.ok) {
+          uiError.textContent = payload && payload.error
+            ? `Backend error: ${payload.error}`
+            : `Backend temporarily unavailable (HTTP ${res.status}). Please try again in a moment.`;
+          document.getElementById('output').innerHTML = '';
+          return;
+        } else if (Array.isArray(payload)) {
           results = payload;
         } else if (payload && Array.isArray(payload.results)) {
           results = payload.results;
